@@ -91,7 +91,10 @@
               <span>Uzupełnij wolne miejsca botami AI (idealne też do testu solo)</span>
             </label>
 
-            <button id="btn-create-room" class="btn btn-primary btn-lg">🔑 Utwórz prywatny pokój</button>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+              <button id="btn-play-solo" class="btn btn-primary btn-lg">🤖 Graj Solo z Botami (Start od razu)</button>
+              <button id="btn-create-room" class="btn btn-secondary btn-lg">🔑 Utwórz prywatny pokój (dla znajomych)</button>
+            </div>
           </div>
 
           <div id="tab-join" class="tab-content">
@@ -155,7 +158,7 @@
 
   <!-- EKRAN GRY -->
   <div id="screen-game" class="screen">
-    <canvas id="game-canvas"></canvas>
+    <canvas id="game-canvas" tabindex="0"></canvas>
 
     <!-- GÓRNY HUD -->
     <div class="hud-top">
