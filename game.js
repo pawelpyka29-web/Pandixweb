@@ -472,22 +472,31 @@
       connRef.on('value', (snap) => {
         if (snap.val() === true) {
           settled = true;
-          setNetStatus('firebase', '🟢 Online (Firebase Multiplayer)');
-          loadLeaderboardData();
-        } else if (!settled) {
+          if (!roomState.code) {
+            setNetStatus('firebase', '🟢 Online (Firebase Multiplayer)');
+            loadLeaderboardData();
+          }
+        } else if (!settled && !roomState.code) {
           setNetStatus('connecting', '⏳ Łączenie z Firebase...');
         }
       });
 
       setTimeout(() => {
-        if (!settled) {
+        if (!settled && !roomState.code) {
           setNetStatus('local', '🟡 Tryb lokalny / Boty (offline)');
         }
-      }, 4500);
+      }, 3500);
     } catch (err) {
       console.warn('Firebase init fallback:', err);
       setNetStatus('local', '🟡 Tryb lokalny / Boty');
     }
+  }
+
+  function withTimeout(promise, ms) {
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('TIMEOUT')), ms))
+    ]);
   }
 
   function getLocalRooms() {
@@ -838,13 +847,68 @@
 
   async function createPrivateRoom() {
     showLobbyError('');
+    const btnCreate = document.getElementById('btn-create-room');
+    const prevBtnText = btnCreate ? btnCreate.textContent : '';
+    if (btnCreate) { btnCreate.disabled = true; btnCreate.textContent = '⏳ Tworzenie pokoju...'; }
+
+    try {
+      const nick = inputNick.value.trim() || 'Gracz';
+      myProfile.nick = nick;
+      localStorage.setItem('zlom_nick', nick);
+
+      const code = genRoomCode();
+      const meta = buildInitialMeta(code);
+      const me = createPlayerState(myId, nick, myProfile.skin, false);
+
+      roomState.code = code;
+      roomState.isHost = true;
+      roomState.meta = meta;
+      roomState.players = { [myId]: me };
+      roomState.nodes = {};
+      roomState.structures = {};
+      roomState.traps = {};
+      roomState.loot = {};
+
+      if (netMode === 'firebase' && db) {
+        try {
+          const roomRef = db.ref(`zlomowisko_rooms/${code}`);
+          await withTimeout(roomRef.set({ meta, players: { [myId]: me } }), 2800);
+          roomRef.child(`players/${myId}`).onDisconnect().remove();
+          subscribeFirebaseRoom(code);
+          enterRoomScreen();
+          return;
+        } catch (err) {
+          console.warn('Firebase room create failed, using local mode:', err);
+          setNetStatus('local', '🟡 Tryb lokalny (Firebase zablokowany/offline)');
+        }
+      } else {
+        setNetStatus('local', '🟡 Tryb lokalny / Boty');
+      }
+
+      // Tryb lokalny / BroadcastChannel
+      const rooms = getLocalRooms();
+      rooms[code] = { meta, players: roomState.players, nodes: {}, structures: {}, traps: {}, loot: {} };
+      saveLocalRooms(rooms);
+      broadcastLocalRoom(code);
+      enterRoomScreen();
+    } finally {
+      if (btnCreate) { btnCreate.disabled = false; btnCreate.textContent = prevBtnText; }
+    }
+  }
+
+  function startSoloWithBots() {
+    showLobbyError('');
+    detachRoomListeners();
+    setNetStatus('local', '🟡 Tryb Solo z Botami');
     const nick = inputNick.value.trim() || 'Gracz';
     myProfile.nick = nick;
     localStorage.setItem('zlom_nick', nick);
 
-    const code = genRoomCode();
+    const code = 'SOLO_' + genRoomCode();
     const meta = buildInitialMeta(code);
+    meta.fillBots = true;
     const me = createPlayerState(myId, nick, myProfile.skin, false);
+    me.ready = true;
 
     roomState.code = code;
     roomState.isHost = true;
@@ -855,26 +919,7 @@
     roomState.traps = {};
     roomState.loot = {};
 
-    if (netMode === 'firebase' && db) {
-      try {
-        const roomRef = db.ref(`zlomowisko_rooms/${code}`);
-        await roomRef.set({ meta, players: { [myId]: me } });
-        roomRef.child(`players/${myId}`).onDisconnect().remove();
-        subscribeFirebaseRoom(code);
-        enterRoomScreen();
-        return;
-      } catch (err) {
-        console.warn('Firebase room create failed, using local mode:', err);
-        setNetStatus('local', '🟡 Tryb lokalny (brak zapisu Firebase)');
-      }
-    }
-
-    // Tryb lokalny / BroadcastChannel
-    const rooms = getLocalRooms();
-    rooms[code] = { meta, players: roomState.players, nodes: {}, structures: {}, traps: {}, loot: {} };
-    saveLocalRooms(rooms);
-    broadcastLocalRoom(code);
-    enterRoomScreen();
+    startMatchAsHost();
   }
 
   async function joinPrivateRoom(rawCode) {
@@ -892,7 +937,7 @@
     if (netMode === 'firebase' && db) {
       try {
         const roomRef = db.ref(`zlomowisko_rooms/${code}`);
-        const snap = await roomRef.once('value');
+        const snap = await withTimeout(roomRef.once('value'), 3000);
         const data = snap.val();
         if (!data || !data.meta) {
           showLobbyError(`Nie znaleziono pokoju o kodzie "${code}".`);
@@ -911,7 +956,7 @@
         const me = createPlayerState(myId, nick, myProfile.skin, false);
         roomState.code = code;
         roomState.isHost = data.meta.hostId === myId;
-        await roomRef.child(`players/${myId}`).set(me);
+        await withTimeout(roomRef.child(`players/${myId}`).set(me), 2800);
         roomRef.child(`players/${myId}`).onDisconnect().remove();
         subscribeFirebaseRoom(code);
         enterRoomScreen();
@@ -1009,6 +1054,13 @@
           upgrades: localMe.upgrades,
           gatheredTotal: localMe.gatheredTotal
         };
+      }
+      if (game.running && roomState.isHost) {
+        for (const [pid, lp] of Object.entries(roomState.players)) {
+          if (lp.isBot && val[pid]) {
+            val[pid] = lp;
+          }
+        }
       }
       roomState.players = val;
       if (roomState.meta && roomState.meta.state === 'waiting') {
@@ -1359,16 +1411,26 @@
   }
 
   function startGameClient() {
+    if (game.running) return;
     showScreen('game');
+    if (document.activeElement && document.activeElement.blur) {
+      document.activeElement.blur();
+    }
     game.canvas = document.getElementById('game-canvas');
     game.ctx = game.canvas.getContext('2d');
     game.miniCanvas = document.getElementById('minimap-canvas');
     game.miniCtx = game.miniCanvas.getContext('2d');
     resizeCanvas();
+    game.canvas.focus();
+    game.keys = {};
     game.running = true;
     game.lastTick = performance.now();
     game.lastEventAt = Date.now();
     onClientRoundStart();
+    const me = roomState.players[myId];
+    if (me) {
+      spawnFloatText(me.x, me.y - 34, 'Ruch: W A S D / Strzałki • Celuj i klikaj LPM', '#38bdf8');
+    }
     requestAnimationFrame(gameLoop);
   }
 
@@ -2100,15 +2162,20 @@
 
   function gameLoop(ts) {
     if (!game.running) return;
-    const dt = Math.min(0.05, (ts - game.lastTick) / 1000);
-    game.lastTick = ts;
-
-    updateGame(dt);
-    renderGame();
-    renderMinimap();
-    updateHUD();
-
     requestAnimationFrame(gameLoop);
+    const nowPerf = typeof ts === 'number' ? ts : performance.now();
+    const rawDt = (nowPerf - game.lastTick) / 1000;
+    const dt = (rawDt > 0 && rawDt < 0.2) ? Math.min(0.05, rawDt) : 0.016;
+    game.lastTick = nowPerf;
+
+    try {
+      updateGame(dt);
+      renderGame();
+      renderMinimap();
+      updateHUD();
+    } catch (err) {
+      console.error('Błąd pętli gry:', err);
+    }
   }
 
   function updateGame(dt) {
@@ -2122,10 +2189,10 @@
       // 1. Ruch gracza lokalnego
       if (me && me.alive) {
         let mx = 0, my = 0;
-        if (game.keys['KeyW'] || game.keys['ArrowUp']) my -= 1;
-        if (game.keys['KeyS'] || game.keys['ArrowDown']) my += 1;
-        if (game.keys['KeyA'] || game.keys['ArrowLeft']) mx -= 1;
-        if (game.keys['KeyD'] || game.keys['ArrowRight']) mx += 1;
+        if (game.keys['KeyW'] || game.keys['ArrowUp'] || game.keys['key_w']) my -= 1;
+        if (game.keys['KeyS'] || game.keys['ArrowDown'] || game.keys['key_s']) my += 1;
+        if (game.keys['KeyA'] || game.keys['ArrowLeft'] || game.keys['key_a']) mx -= 1;
+        if (game.keys['KeyD'] || game.keys['ArrowRight'] || game.keys['key_d']) mx += 1;
 
         if (mx !== 0 || my !== 0) {
           const len = Math.hypot(mx, my);
@@ -2474,13 +2541,19 @@
     ctx.fillRect(0, 0, WORLD_SIZE, WORLD_SIZE);
 
     ctx.strokeStyle = map.gridColor;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = 1.5;
     const step = 100;
     for (let x = 0; x <= WORLD_SIZE; x += step) {
       ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, WORLD_SIZE); ctx.stroke();
     }
     for (let y = 0; y <= WORLD_SIZE; y += step) {
       ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(WORLD_SIZE, y); ctx.stroke();
+    }
+    ctx.fillStyle = 'rgba(255,255,255,0.06)';
+    for (let x = 100; x < WORLD_SIZE; x += 200) {
+      for (let y = 100; y < WORLD_SIZE; y += 200) {
+        ctx.fillRect(x - 2, y - 2, 4, 4);
+      }
     }
 
     // Rzeka i mosty (Mapa Tartak)
@@ -3027,8 +3100,12 @@
 
   window.addEventListener('keydown', (e) => {
     if (!game.running) return;
-    if (document.activeElement && ['INPUT', 'SELECT'].includes(document.activeElement.tagName)) return;
-    game.keys[e.code] = true;
+    if (document.activeElement && ['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    if (e.code) game.keys[e.code] = true;
+    if (e.key) game.keys['key_' + e.key.toLowerCase()] = true;
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+      e.preventDefault();
+    }
 
     const me = roomState.players[myId];
     if (e.code >= 'Digit1' && e.code <= 'Digit8') {
@@ -3049,10 +3126,16 @@
   });
 
   window.addEventListener('keyup', (e) => {
-    game.keys[e.code] = false;
+    if (e.code) game.keys[e.code] = false;
+    if (e.key) game.keys['key_' + e.key.toLowerCase()] = false;
     if (e.code === 'Tab') {
       document.getElementById('overlay-scoreboard').classList.add('hidden');
     }
+  });
+
+  window.addEventListener('blur', () => {
+    game.keys = {};
+    game.mouse.down = false;
   });
 
   const gameCanvasEl = document.getElementById('game-canvas');
@@ -3062,6 +3145,7 @@
     game.mouse.y = e.clientY - rect.top;
   });
   gameCanvasEl.addEventListener('mousedown', (e) => {
+    gameCanvasEl.focus();
     if (e.button === 0) game.mouse.down = true;
   });
   window.addEventListener('mouseup', () => { game.mouse.down = false; });
@@ -3072,6 +3156,7 @@
   });
 
   // Przyciski Lobby i Pokoju
+  document.getElementById('btn-play-solo').onclick = startSoloWithBots;
   document.getElementById('btn-create-room').onclick = createPrivateRoom;
   document.getElementById('btn-join-room').onclick = () => joinPrivateRoom(document.getElementById('input-room-code').value);
   document.getElementById('btn-leave-room').onclick = leaveRoom;
@@ -3172,6 +3257,12 @@
   // =========================================================================
   // 18. INICJALIZACJA STARTOWA
   // =========================================================================
+
+  window.addEventListener('error', (ev) => {
+    const msg = ev && ev.message ? ev.message : 'Nieznany błąd skryptu';
+    console.error('Złomowisko Arena error:', ev);
+    if (!game.running) showLobbyError('Błąd: ' + msg);
+  });
 
   populateMapSelects();
   renderSkinSelector();
