@@ -13,41 +13,135 @@
     measurementId: "G-8R64FCKHGQ"
   };
 
-  // Inicjalizacja Firebase
   firebase.initializeApp(firebaseConfig);
   const db = firebase.database();
 
-  // Baza lokalizacji (możesz ją dowolnie rozbudować o własne zdjęcia i współrzędne)
+  const TOTAL_ROUNDS = 5;
+  const ROUND_SECONDS = 75;
+  const HINT_PENALTY = 500;
+
+  // Pula lokalizacji:
+  // mode: 'pano360' używa Pannellum (zdjęcie sferyczne equirectangular z CORS)
+  // mode: 'photo' używa zwykłego zdjęcia jako fallback / urozmaicenie
+  // hint: podpowiedź odkrywana na życzenie gracza
   const LOCATIONS_POOL = [
-    { lat: 52.2319, lng: 21.0067, img: "https://upload.wikimedia.org/wikipedia/commons/thumb/3/35/Pa%C5%82ac_Kultury_i_Nauki_w_Warszawie%2C_widok_od_strony_ul._Emilii_Plater.jpg/1280px-Pa%C5%82ac_Kultury_i_Nauki_w_Warszawie%2C_widok_od_strony_ul._Emilii_Plater.jpg", name: "Warszawa, Polska" },
-    { lat: 48.8584, lng: 2.2945, img: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a8/Tour_Eiffel_Wikimedia_Commons.jpg/1280px-Tour_Eiffel_Wikimedia_Commons.jpg", name: "Paryż, Francja" },
-    { lat: 41.8902, lng: 12.4922, img: "https://upload.wikimedia.org/wikipedia/commons/thumb/d/de/Colosseo_2020.jpg/1280px-Colosseo_2020.jpg", name: "Rzym, Włochy" },
-    { lat: 35.6595, lng: 139.7004, img: "https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Shibuya_Crossing_2018.jpg/1280px-Shibuya_Crossing_2018.jpg", name: "Tokio (Shibuya), Japonia" },
-    { lat: 40.7580, lng: -73.9855, img: "https://upload.wikimedia.org/wikipedia/commons/thumb/4/47/New_york_times_square-terabass.jpg/1280px-New_york_times_square-terabass.jpg", name: "Nowy Jork (Times Square), USA" },
-    { lat: -33.8568, lng: 151.2153, img: "https://upload.wikimedia.org/wikipedia/commons/thumb/7/7c/Sydney_Opera_House_-_Dec_2008.jpg/1280px-Sydney_Opera_House_-_Dec_2008.jpg", name: "Sydney, Australia" },
-    { lat: 51.5007, lng: -0.1246, img: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/93/Clock_Tower_-_Palace_of_Westminster%2C_London_-_May_2007.jpg/1280px-Clock_Tower_-_Palace_of_Westminster%2C_London_-_May_2007.jpg", name: "Londyn, Wielka Brytania" },
-    { lat: 50.0614, lng: 19.9366, img: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Krakow_Rynek_Glowny_panorama_2.jpg/1280px-Krakow_Rynek_Glowny_panorama_2.jpg", name: "Kraków, Polska" },
-    { lat: -22.9519, lng: -43.2105, img: "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e7/Aerial_view_of_the_Statue_of_Christ_the_Redeemer.jpg/1280px-Aerial_view_of_the_Statue_of_Christ_the_Redeemer.jpg", name: "Rio de Janeiro, Brazylia" },
-    { lat: 25.1972, lng: 55.2744, img: "https://upload.wikimedia.org/wikipedia/commons/thumb/9/93/Burj_Khalifa.jpg/800px-Burj_Khalifa.jpg", name: "Dubaj, ZEA" }
+    {
+      mode: 'pano360',
+      lat: 37.8719,
+      lng: -122.2585,
+      panoUrl: 'https://pannellum.org/images/alma.jpg',
+      fallbackImg: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/35/Pa%C5%82ac_Kultury_i_Nauki_w_Warszawie%2C_widok_od_strony_ul._Emilii_Plater.jpg/1280px-Pa%C5%82ac_Kultury_i_Nauki_w_Warszawie%2C_widok_od_strony_ul._Emilii_Plater.jpg',
+      hint: 'Kalifornia w USA — kampus w Berkeley oraz klimatyczna panorama na wzgórzu.',
+      name: 'Berkeley (Kalifornia), USA'
+    },
+    {
+      mode: 'photo',
+      lat: 52.2319,
+      lng: 21.0067,
+      img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/3/35/Pa%C5%82ac_Kultury_i_Nauki_w_Warszawie%2C_widok_od_strony_ul._Emilii_Plater.jpg/1280px-Pa%C5%82ac_Kultury_i_Nauki_w_Warszawie%2C_widok_od_strony_ul._Emilii_Plater.jpg',
+      hint: 'Stolica Polski — wysoki wieżowiec w stylu socrealizmu w ścisłym centrum miasta.',
+      name: 'Warszawa, Polska'
+    },
+    {
+      mode: 'photo',
+      lat: 48.8584,
+      lng: 2.2945,
+      img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a8/Tour_Eiffel_Wikimedia_Commons.jpg/1280px-Tour_Eiffel_Wikimedia_Commons.jpg',
+      hint: 'Europa Zachodnia — żelazna konstrukcja nad Sekwaną, symbol miasta zakochanych.',
+      name: 'Paryż, Francja'
+    },
+    {
+      mode: 'photo',
+      lat: 41.8902,
+      lng: 12.4922,
+      img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/de/Colosseo_2020.jpg/1280px-Colosseo_2020.jpg',
+      hint: 'Starożytny amfiteatr w stolicy Włoch — nieopodal Forum Romanum.',
+      name: 'Rzym, Włochy'
+    },
+    {
+      mode: 'photo',
+      lat: 35.6595,
+      lng: 139.7004,
+      img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/c/c0/Shibuya_Crossing_2018.jpg/1280px-Shibuya_Crossing_2018.jpg',
+      hint: 'Azja Wschodnia — słynne zatłoczone skrzyżowanie dla pieszych w jednej z dzielnic Tokio.',
+      name: 'Tokio (Shibuya), Japonia'
+    },
+    {
+      mode: 'photo',
+      lat: 40.7580,
+      lng: -73.9855,
+      img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/47/New_york_times_square-terabass.jpg/1280px-New_york_times_square-terabass.jpg',
+      hint: 'Manhattan w USA — jasne neony i ekrany reklamowe na skrzyżowaniu Broadwayu i 7. Alei.',
+      name: 'Nowy Jork (Times Square), USA'
+    },
+    {
+      mode: 'photo',
+      lat: -33.8568,
+      lng: 151.2153,
+      img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/7c/Sydney_Opera_House_-_Dec_2008.jpg/1280px-Sydney_Opera_House_-_Dec_2008.jpg',
+      hint: 'Półkula południowa — dach przypominający białe żagle nad zatoką w największym mieście Australii.',
+      name: 'Sydney, Australia'
+    },
+    {
+      mode: 'photo',
+      lat: 51.5007,
+      lng: -0.1246,
+      img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/93/Clock_Tower_-_Palace_of_Westminster%2C_London_-_May_2007.jpg/1280px-Clock_Tower_-_Palace_of_Westminster%2C_London_-_May_2007.jpg',
+      hint: 'Nad Tamizą — słynna wieża zegarowa przy Pałacu Westminsterskim.',
+      name: 'Londyn, Wielka Brytania'
+    },
+    {
+      mode: 'photo',
+      lat: 50.0614,
+      lng: 19.9366,
+      img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Krakow_Rynek_Glowny_panorama_2.jpg/1280px-Krakow_Rynek_Glowny_panorama_2.jpg',
+      hint: 'Małopolska — jeden z największych średniowiecznych placów miejskich w Europie, z Sukiennicami.',
+      name: 'Kraków, Polska'
+    },
+    {
+      mode: 'photo',
+      lat: -22.9519,
+      lng: -43.2105,
+      img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/e7/Aerial_view_of_the_Statue_of_Christ_the_Redeemer.jpg/1280px-Aerial_view_of_the_Statue_of_Christ_the_Redeemer.jpg',
+      hint: 'Ameryka Południowa — monumentalny posąg na szczycie wzgórza Corcovado.',
+      name: 'Rio de Janeiro, Brazylia'
+    },
+    {
+      mode: 'photo',
+      lat: 25.1972,
+      lng: 55.2744,
+      img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/93/Burj_Khalifa.jpg/800px-Burj_Khalifa.jpg',
+      hint: 'Zjednoczone Emiraty Arabskie — najwyższy budynek świata wyrastający wśród nowoczesnej zabudowy.',
+      name: 'Dubaj, ZEA'
+    },
+    {
+      mode: 'photo',
+      lat: 41.4036,
+      lng: 2.1744,
+      img: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/ee/Sagrada_Familia_01.jpg/800px-Sagrada_Familia_01.jpg',
+      hint: 'Katalonia, Hiszpania — niedokończona bazylika zaprojektowana przez Antoniego Gaudíego.',
+      name: 'Barcelona (Sagrada Família), Hiszpania'
+    }
   ];
 
   // Stan lokalny gracza
-  let playerId = 'player_' + Math.random().toString(36).substring(2, 9);
+  const playerId = 'player_' + Math.random().toString(36).substring(2, 9);
   let playerName = '';
   let roomCode = '';
   let isHost = false;
   let roomRef = null;
 
-  // Stan mapy i rozgrywki
+  // Stan map, panoramy i rundy
   let guessMap = null;
   let resultMap = null;
+  let panoViewer = null;
   let currentMarker = null;
   let selectedCoords = null;
   let hasGuessedThisRound = false;
+  let hintUsedThisRound = false;
   let timerInterval = null;
   let currentRoundIndex = -1;
 
-  // Elementy DOM
   const screens = {
     lobby: document.getElementById('lobby-screen'),
     game: document.getElementById('game-screen'),
@@ -59,7 +153,6 @@
     screens[name].classList.add('active');
   }
 
-  // Generowanie 4-literowego kodu pokoju
   function generateRoomCode() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let code = '';
@@ -69,10 +162,9 @@
     return code;
   }
 
-  // Losowanie 5 unikalnych lokalizacji na mecz
   function pickMatchLocations() {
     const shuffled = [...LOCATIONS_POOL].sort(() => 0.5 - Math.random());
-    return shuffled.slice(0, 5);
+    return shuffled.slice(0, TOTAL_ROUNDS);
   }
 
   // Tworzenie pokoju
@@ -93,9 +185,7 @@
           isHost: true
         }
       }
-    }).then(() => {
-      enterWaitingRoom();
-    });
+    }).then(enterWaitingRoom);
   });
 
   // Dołączanie do pokoju
@@ -127,26 +217,22 @@
         name: playerName,
         score: 0,
         isHost: false
-      }).then(() => {
-        enterWaitingRoom();
-      });
+      }).then(enterWaitingRoom);
     });
   });
 
-  // Obsługa poczekalni i nasłuch zmian w bazie Firebase
+  // Poczekalnia i synchronizacja Firebase
   function enterWaitingRoom() {
     document.querySelector('.actions').classList.add('hidden');
     document.getElementById('waiting-room').classList.remove('hidden');
     document.getElementById('display-room-code').textContent = roomCode;
 
-    // Usunięcie gracza po zamknięciu karty
     roomRef.child('players/' + playerId).onDisconnect().remove();
 
     roomRef.on('value', snapshot => {
       const data = snapshot.val();
       if (!data) return;
 
-      // Aktualizacja listy graczy w poczekalni
       if (data.status === 'waiting') {
         const list = document.getElementById('players-list');
         list.innerHTML = '';
@@ -165,7 +251,6 @@
         }
       }
 
-      // Start gry lub zmiana rundy
       if (data.status === 'playing') {
         if (!screens.game.classList.contains('active')) {
           showScreen('game');
@@ -178,19 +263,17 @@
           startRound(data.locations[currentRoundIndex], currentRoundIndex);
         }
 
-        // Sprawdzenie, czy wszyscy gracze oddali strzał w tej rundzie
         checkAllPlayersGuessed(data);
       }
 
-      // Koniec gry
       if (data.status === 'finished') {
         clearInterval(timerInterval);
+        destroyPanorama();
         showFinalLeaderboard(data.players);
       }
     });
   }
 
-  // Przycisk startu gry (tylko Host)
   document.getElementById('start-game-btn').addEventListener('click', () => {
     roomRef.update({
       status: 'playing',
@@ -198,7 +281,7 @@
     });
   });
 
-  // Inicjalizacja mini-mapy Leaflet
+  // Inicjalizacja mapy do zgadywania
   function initGuessMap() {
     if (guessMap) return;
     guessMap = L.map('guess-map').setView([20, 0], 2);
@@ -206,7 +289,6 @@
       attribution: '&copy; OpenStreetMap'
     }).addTo(guessMap);
 
-    // Poprawka rozmiaru mapy po najechaniu myszką
     const wrapper = document.getElementById('map-wrapper');
     wrapper.addEventListener('transitionend', () => guessMap.invalidateSize());
 
@@ -226,18 +308,91 @@
     });
   }
 
-  // Rozpoczęcie rundy
+  // Czyszczenie poprzedniej instancji panoramy 360°
+  function destroyPanorama() {
+    if (panoViewer && typeof panoViewer.destroy === 'function') {
+      panoViewer.destroy();
+      panoViewer = null;
+    }
+    const panoEl = document.getElementById('pano-viewer');
+    if (panoEl) {
+      panoEl.innerHTML = '';
+    }
+  }
+
+  // Ładowanie panoramy 360° lub zdjęcia zapasowego
+  function renderLocationView(location) {
+    destroyPanorama();
+    const panoEl = document.getElementById('pano-viewer');
+    const imgEl = document.getElementById('location-image');
+    const guideEl = document.querySelector('.image-hint');
+
+    if (location.mode === 'pano360' && location.panoUrl && window.pannellum) {
+      panoEl.classList.remove('hidden');
+      imgEl.classList.add('hidden');
+      guideEl.textContent = 'Przeciągaj myszką, aby rozejrzeć się 360°, a scroll aby przybliżyć.';
+
+      panoViewer = window.pannellum.viewer('pano-viewer', {
+        type: 'equirectangular',
+        panorama: location.panoUrl,
+        autoLoad: true,
+        showControls: true,
+        compass: true,
+        hfov: 100
+      });
+
+      panoViewer.on('error', () => {
+        destroyPanorama();
+        panoEl.classList.add('hidden');
+        imgEl.classList.remove('hidden');
+        imgEl.src = location.fallbackImg || '';
+        guideEl.textContent = 'Podgląd zastępczy — przyjrzyj się otoczeniu, znakom i architekturze!';
+      });
+    } else {
+      panoEl.classList.add('hidden');
+      imgEl.classList.remove('hidden');
+      imgEl.src = location.img || location.fallbackImg || '';
+      guideEl.textContent = 'Przyjrzyj się uważnie otoczeniu, znakom i architekturze!';
+    }
+  }
+
+  // Obsługa przycisku podpowiedzi
+  const hintBtn = document.getElementById('hint-btn');
+  const hintBox = document.getElementById('hint-box');
+
+  hintBtn.addEventListener('click', () => {
+    if (hintUsedThisRound || hasGuessedThisRound || currentRoundIndex < 0) return;
+    roomRef.child(`locations/${currentRoundIndex}`).once('value').then(snap => {
+      const loc = snap.val();
+      if (!loc || !loc.hint) return;
+      hintUsedThisRound = true;
+      hintBtn.disabled = true;
+      hintBtn.textContent = '💡 Podpowiedź odkryta (-500 pkt)';
+      hintBox.textContent = loc.hint;
+      hintBox.classList.remove('hidden');
+    });
+  });
+
+  // Start rundy
   function startRound(location, roundIdx) {
     hasGuessedThisRound = false;
+    hintUsedThisRound = false;
     selectedCoords = null;
+
     if (currentMarker) {
       guessMap.removeLayer(currentMarker);
       currentMarker = null;
     }
 
+    hintBtn.disabled = false;
+    hintBtn.textContent = `💡 Podpowiedź (-${HINT_PENALTY} pkt)`;
+    hintBox.classList.add('hidden');
+    hintBox.textContent = '';
+
     document.getElementById('round-result-modal').classList.add('hidden');
-    document.getElementById('round-counter').textContent = `${roundIdx + 1} / 5`;
-    document.getElementById('location-image').src = location.img;
+    document.getElementById('round-counter').textContent = `${roundIdx + 1} / ${TOTAL_ROUNDS}`;
+
+    renderLocationView(location);
 
     const btn = document.getElementById('submit-guess-btn');
     btn.disabled = true;
@@ -246,9 +401,8 @@
     guessMap.setView([20, 0], 2);
     setTimeout(() => guessMap.invalidateSize(), 200);
 
-    // Odliczanie czasu (60 sekund)
     clearInterval(timerInterval);
-    let timeLeft = 60;
+    let timeLeft = ROUND_SECONDS;
     document.getElementById('timer').textContent = timeLeft;
 
     timerInterval = setInterval(() => {
@@ -257,13 +411,12 @@
       if (timeLeft <= 0) {
         clearInterval(timerInterval);
         if (!hasGuessedThisRound) {
-          submitGuess(true); // Automatyczne wysłanie po czasie
+          submitGuess(true);
         }
       }
     }, 1000);
   }
 
-  // Zatwierdzenie strzału
   document.getElementById('submit-guess-btn').addEventListener('click', () => {
     submitGuess(false);
   });
@@ -271,19 +424,19 @@
   function submitGuess(timeout) {
     if (hasGuessedThisRound) return;
     hasGuessedThisRound = true;
+    hintBtn.disabled = true;
 
     const btn = document.getElementById('submit-guess-btn');
     btn.disabled = true;
     btn.textContent = 'Oczekiwanie na rywala...';
 
     const guessData = (!timeout && selectedCoords)
-      ? { lat: selectedCoords.lat, lng: selectedCoords.lng }
-      : { lat: 0, lng: 0, missed: true };
+      ? { lat: selectedCoords.lat, lng: selectedCoords.lng, usedHint: hintUsedThisRound }
+      : { lat: 0, lng: 0, missed: true, usedHint: hintUsedThisRound };
 
     roomRef.child(`guesses/${currentRoundIndex}/${playerId}`).set(guessData);
   }
 
-  // Sprawdzenie, czy wszyscy gracze wysłali odpowiedź
   function checkAllPlayersGuessed(data) {
     const players = data.players || {};
     const roundGuesses = (data.guesses && data.guesses[currentRoundIndex]) || {};
@@ -295,7 +448,6 @@
     }
   }
 
-  // Obliczanie odległości w km (wzór Haversine)
   function calculateDistance(lat1, lon1, lat2, lon2) {
     const R = 6371;
     const dLat = (lat2 - lat1) * Math.PI / 180;
@@ -308,30 +460,26 @@
     return Math.round(R * c);
   }
 
-  // Obliczanie punktów (maksymalnie 5000 pkt)
-  function calculatePoints(distanceKm, missed) {
+  function calculatePoints(distanceKm, missed, usedHint) {
     if (missed) return 0;
-    if (distanceKm < 1) return 5000;
-    const points = Math.round(5000 * Math.exp(-distanceKm / 2000));
-    return Math.max(0, points);
+    const basePoints = distanceKm < 1 ? 5000 : Math.max(0, Math.round(5000 * Math.exp(-distanceKm / 2000)));
+    const penalty = usedHint ? HINT_PENALTY : 0;
+    return Math.max(0, basePoints - penalty);
   }
 
-  // Wyświetlenie wyników rundy na mapie
   function showRoundResults(targetLoc, players, roundGuesses) {
     const modal = document.getElementById('round-result-modal');
-    if (!modal.classList.contains('hidden')) return; // Już wyświetlone
+    if (!modal.classList.contains('hidden')) return;
 
     modal.classList.remove('hidden');
     document.getElementById('result-title').textContent = `Runda ${currentRoundIndex + 1}: ${targetLoc.name}`;
 
-    // Inicjalizacja mapy podsumowania
     if (resultMap) {
       resultMap.remove();
     }
     resultMap = L.map('result-map').setView([targetLoc.lat, targetLoc.lng], 3);
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(resultMap);
 
-    // Zielony znacznik poprawnej lokalizacji
     const targetIcon = L.divIcon({
       html: '<div style="background:#a6e3a1;width:18px;height:18px;border-radius:50%;border:3px solid #111;"></div>',
       className: ''
@@ -349,9 +497,8 @@
     Object.entries(players).forEach(([id, p]) => {
       const g = roundGuesses[id];
       const dist = g.missed ? 99999 : calculateDistance(targetLoc.lat, targetLoc.lng, g.lat, g.lng);
-      const pts = calculatePoints(dist, g.missed);
+      const pts = calculatePoints(dist, g.missed, Boolean(g.usedHint));
 
-      // Host aktualizuje sumę punktów w Firebase
       if (isHost) {
         roomRef.child(`players/${id}/score`).set((p.score || 0) + pts);
       }
@@ -366,10 +513,11 @@
         }).addTo(resultMap);
       }
 
+      const hintTag = g.usedHint ? ' <small style="color:#f9e2af;">(podpowiedź)</small>' : '';
       const row = document.createElement('div');
       row.className = 'standing-row';
       row.innerHTML = `
-        <span><strong>${p.name}</strong></span>
+        <span><strong>${p.name}</strong>${hintTag}</span>
         <span>${g.missed ? 'Brak odpowiedzi' : dist + ' km'}</span>
         <span style="color:#a6e3a1">+${pts} pkt</span>
       `;
@@ -378,30 +526,27 @@
 
     resultMap.fitBounds(bounds, { padding: [40, 40] });
 
-    // Przycisk przejścia dalej dla Hosta
     const nextBtn = document.getElementById('next-round-btn');
     const waitText = document.getElementById('next-round-wait');
 
     if (isHost) {
       nextBtn.classList.remove('hidden');
       waitText.classList.add('hidden');
-      nextBtn.textContent = currentRoundIndex >= 4 ? 'Zobacz końcowe wyniki' : 'Następna runda';
+      nextBtn.textContent = currentRoundIndex >= TOTAL_ROUNDS - 1 ? 'Zobacz końcowe wyniki' : 'Następna runda';
     } else {
       nextBtn.classList.add('hidden');
       waitText.classList.remove('hidden');
     }
   }
 
-  // Przejście do kolejnej rundy lub zakończenie gry
   document.getElementById('next-round-btn').addEventListener('click', () => {
-    if (currentRoundIndex >= 4) {
+    if (currentRoundIndex >= TOTAL_ROUNDS - 1) {
       roomRef.update({ status: 'finished' });
     } else {
       roomRef.update({ currentRound: currentRoundIndex + 1 });
     }
   });
 
-  // Aktualizacja wyników w górnym pasku HUD
   function updateHudScores(players) {
     const hud = document.getElementById('hud-scores');
     hud.innerHTML = Object.values(players)
@@ -409,7 +554,6 @@
       .join(' &nbsp;|&nbsp; ');
   }
 
-  // Ekran końcowy
   function showFinalLeaderboard(players) {
     showScreen('gameover');
     const board = document.getElementById('final-leaderboard');
