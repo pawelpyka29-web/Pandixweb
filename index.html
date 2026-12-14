@@ -3,9 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OpenGuessr Multiplayer</title>
-  <!-- Leaflet CSS (Mapa do zgadywania) -->
+  <title>OpenGuessr Multiplayer 360°</title>
+  <!-- Leaflet CSS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <!-- Pannellum CSS (Panorama 360°) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.7/build/pannellum.css" />
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -13,9 +15,9 @@
   <!-- EKRAN MENU / LOBBY -->
   <div id="lobby-screen" class="screen active">
     <div class="card">
-      <h1>🌍 OpenGuessr <span>DUEL</span></h1>
-      <p class="subtitle">Rywalizuj ze znajomym w czasie rzeczywistym</p>
-      
+      <h1>🌍 OpenGuessr <span>360° DUEL</span></h1>
+      <p class="subtitle">Rozglądaj się 360° i rywalizuj ze znajomym w czasie rzeczywistym</p>
+
       <div class="input-group">
         <label for="player-name">Twój nick:</label>
         <input type="text" id="player-name" placeholder="Wpisz swój nick..." maxlength="15">
@@ -47,14 +49,20 @@
     <!-- Górny pasek HUD -->
     <div class="hud-top">
       <div class="hud-item">Runda: <span id="round-counter">1 / 5</span></div>
-      <div class="hud-item timer-box">Czas: <span id="timer">60</span>s</div>
+      <div class="hud-item timer-box">Czas: <span id="timer">75</span>s</div>
       <div class="hud-item scores-mini" id="hud-scores"></div>
     </div>
 
-    <!-- Widok lokalizacji (Panorama / Zdjęcie) -->
+    <!-- Widok panoramy 360° lub zdjęcia zapasowego -->
     <div id="panorama-container">
-      <img id="location-image" src="" alt="Zgadnij gdzie to jest!">
-      <div class="image-hint">Przyjrzyj się uważnie otoczeniu, znakom i architekturze!</div>
+      <div id="pano-viewer" class="pano-layer"></div>
+      <img id="location-image" class="pano-layer hidden" src="" alt="Zgadnij gdzie to jest!">
+
+      <div class="bottom-left-bar">
+        <button id="hint-btn" class="btn hint-btn">💡 Podpowiedź (-500 pkt)</button>
+        <div id="hint-box" class="hint-box hidden"></div>
+        <div class="image-hint">Przeciągaj myszką, aby rozejrzeć się 360°, a scroll aby przybliżyć.</div>
+      </div>
     </div>
 
     <!-- Mini-mapa w rogu ekranu -->
@@ -84,11 +92,13 @@
     </div>
   </div>
 
-  <!-- Firebase SDK (v9 compat dla czystego JS bez bundlera) -->
+  <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
   <!-- Leaflet JS -->
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Pannellum JS -->
+  <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.7/build/pannellum.js"></script>
   <!-- Skrypt gry -->
   <script src="game.js"></script>
 </body>
