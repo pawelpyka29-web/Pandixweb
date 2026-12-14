@@ -1,399 +1,95 @@
 <!DOCTYPE html>
 <html lang="pl">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Złomowisko Arena — 2D Survival Multiplayer</title>
-  <link rel="stylesheet" href="styles.css" />
-  <!-- Firebase Compat SDK (używany przez obiekt firebaseConfig w game.js) -->
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-  <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>OpenGuessr Multiplayer</title>
+  <!-- Leaflet CSS (Mapa do zgadywania) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <!-- EKRAN GŁÓWNY / LOBBY -->
-  <div id="screen-lobby" class="screen active">
-    <div class="lobby-container">
-      <header class="lobby-header">
-        <div class="brand">
-          <span class="brand-badge">2D TOP-DOWN • 4–8 GRACZY</span>
-          <h1>⚙️ ZŁOMOWISKO <span class="accent">ARENA</span></h1>
-          <p class="subtitle">Zbieraj złom, drewno i części. Buduj, zastawiaj pułapki, kradnij łupy i przetrwaj kurczącą się strefę!</p>
-        </div>
-        <div class="header-actions">
-          <div id="net-status" class="net-pill net-connecting">⏳ Łączenie z Firebase...</div>
-          <button id="btn-open-leaderboard" class="btn btn-secondary">🏆 Ranking Znajomych</button>
-          <button id="btn-open-help" class="btn btn-ghost">❓ Sterowanie</button>
-        </div>
-      </header>
 
-      <main class="lobby-grid">
-        <!-- KARTA POSTACI -->
-        <section class="panel">
-          <h2>👤 Twoja Postać</h2>
-          <div class="form-group">
-            <label for="input-nick">Nick gracza</label>
-            <input id="input-nick" type="text" maxlength="16" placeholder="Wpisz swój nick..." />
-          </div>
+  <!-- EKRAN MENU / LOBBY -->
+  <div id="lobby-screen" class="screen active">
+    <div class="card">
+      <h1>🌍 OpenGuessr <span>DUEL</span></h1>
+      <p class="subtitle">Rywalizuj ze znajomym w czasie rzeczywistym</p>
+      
+      <div class="input-group">
+        <label for="player-name">Twój nick:</label>
+        <input type="text" id="player-name" placeholder="Wpisz swój nick..." maxlength="15">
+      </div>
 
-          <div class="form-group">
-            <label>Klasa / Wygląd postaci</label>
-            <div id="skin-selector" class="skin-grid"></div>
-          </div>
-
-          <div class="character-preview-box">
-            <canvas id="preview-canvas" width="120" height="120"></canvas>
-            <div class="preview-info">
-              <div id="preview-class-name" class="preview-title">Złomiarz</div>
-              <div id="preview-class-perk" class="preview-perk">+15% złomu przy zbieraniu</div>
-            </div>
-          </div>
-        </section>
-
-        <!-- KARTA POKOJU PRYWATNEGO -->
-        <section class="panel">
-          <h2>🔑 Prywatny Pokój</h2>
-
-          <div class="room-tabs">
-            <button class="tab-btn active" data-tab="create">Utwórz pokój</button>
-            <button class="tab-btn" data-tab="join">Dołącz kodem</button>
-          </div>
-
-          <div id="tab-create" class="tab-content active">
-            <div class="form-group">
-              <label for="select-map">🗺️ Wybierz mapę (4 mapy)</label>
-              <select id="select-map"></select>
-              <p id="map-desc" class="hint-text"></p>
-            </div>
-
-            <div class="form-row">
-              <div class="form-group">
-                <label for="select-max-players">👥 Limit graczy (4–8)</label>
-                <select id="select-max-players">
-                  <option value="4">4 graczy</option>
-                  <option value="5">5 graczy</option>
-                  <option value="6">6 graczy</option>
-                  <option value="7">7 graczy</option>
-                  <option value="8" selected>8 graczy</option>
-                </select>
-              </div>
-              <div class="form-group">
-                <label for="select-rounds">🔥 Liczba rund</label>
-                <select id="select-rounds">
-                  <option value="3">3 rundy</option>
-                  <option value="4" selected>4 rundy</option>
-                  <option value="5">5 rund</option>
-                </select>
-              </div>
-            </div>
-
-            <label class="checkbox-row">
-              <input id="chk-fill-bots" type="checkbox" checked />
-              <span>Uzupełnij wolne miejsca botami AI (idealne też do testu solo)</span>
-            </label>
-
-            <div style="display:flex;flex-direction:column;gap:10px;">
-              <button id="btn-play-solo" class="btn btn-primary btn-lg">🤖 Graj Solo z Botami (Start od razu)</button>
-              <button id="btn-create-room" class="btn btn-secondary btn-lg">🔑 Utwórz prywatny pokój (dla znajomych)</button>
-            </div>
-          </div>
-
-          <div id="tab-join" class="tab-content">
-            <div class="form-group">
-              <label for="input-room-code">Kod pokoju od znajomego</label>
-              <input id="input-room-code" type="text" maxlength="8" placeholder="np. ZLM482" class="code-input" />
-            </div>
-            <button id="btn-join-room" class="btn btn-primary btn-lg">🚀 Dołącz do pokoju</button>
-            <p class="hint-text">Poproś znajomego o 6-znakowy kod pokoju. Możesz też przetestować rozgrywkę tworząc własny pokój z botami.</p>
-          </div>
-
-          <div id="lobby-error" class="error-banner hidden"></div>
-        </section>
-      </main>
-    </div>
-  </div>
-
-  <!-- EKRAN POCZEKALNI POKOJU -->
-  <div id="screen-room" class="screen">
-    <div class="room-box panel">
-      <div class="room-top">
-        <div>
-          <span class="brand-badge">PRYWATNY POKÓJ</span>
-          <h2>Kod pokoju: <span id="room-code-display" class="code-highlight">------</span></h2>
-        </div>
-        <div class="room-top-actions">
-          <button id="btn-copy-code" class="btn btn-secondary">📋 Kopiuj kod</button>
-          <button id="btn-leave-room" class="btn btn-danger">🚪 Wyjdź</button>
+      <div class="actions">
+        <button id="create-room-btn" class="btn primary">Stwórz nowy pokój</button>
+        <div class="divider">LUB</div>
+        <div class="join-group">
+          <input type="text" id="room-code-input" placeholder="KOD POKOJU" maxlength="4">
+          <button id="join-room-btn" class="btn secondary">Dołącz</button>
         </div>
       </div>
 
-      <div class="room-meta">
-        <div class="meta-chip">🗺️ Mapa: <strong id="room-map-name">-</strong></div>
-        <div class="meta-chip">👥 Gracze: <strong id="room-player-count">0/8</strong></div>
-        <div class="meta-chip">🔥 Rundy: <strong id="room-rounds-count">4</strong></div>
-        <div class="meta-chip">🤖 Boty: <strong id="room-bots-state">Tak</strong></div>
-      </div>
-
-      <div id="host-controls-room" class="host-room-bar hidden">
-        <label>Zmień mapę:
-          <select id="room-select-map"></select>
-        </label>
-        <label class="checkbox-row inline">
-          <input id="room-chk-bots" type="checkbox" />
-          <span>Uzupełnij botami do limitu</span>
-        </label>
-      </div>
-
-      <h3>Lista graczy w pokoju</h3>
-      <div id="room-players-list" class="room-players-grid"></div>
-
-      <div class="room-footer">
-        <p id="room-wait-msg" class="hint-text">Oczekiwanie na graczy (minimum 4 graczy lub włączone boty)...</p>
-        <div class="room-footer-btns">
-          <button id="btn-ready-toggle" class="btn btn-secondary">✅ Gotowy</button>
-          <button id="btn-start-match" class="btn btn-primary btn-lg hidden">⚔️ Rozpocznij Mecz!</button>
+      <!-- POCZEKALNIA -->
+      <div id="waiting-room" class="hidden">
+        <div class="room-code-box">
+          Kod pokoju: <strong id="display-room-code">----</strong>
         </div>
+        <ul id="players-list"></ul>
+        <button id="start-game-btn" class="btn success hidden">Rozpocznij grę!</button>
+        <p id="waiting-msg">Oczekiwanie na drugiego gracza...</p>
       </div>
     </div>
   </div>
 
   <!-- EKRAN GRY -->
-  <div id="screen-game" class="screen">
-    <canvas id="game-canvas" tabindex="0"></canvas>
-
-    <!-- GÓRNY HUD -->
+  <div id="game-screen" class="screen">
+    <!-- Górny pasek HUD -->
     <div class="hud-top">
-      <div class="hud-left">
-        <div class="hud-pill round-pill">
-          <span>RUNDA <strong id="hud-round">1/4</strong></span>
-          <span class="sep">|</span>
-          <span id="hud-phase-label">WALKA</span>
-          <strong id="hud-timer" class="timer-val">01:20</strong>
-        </div>
-        <div class="hud-pill">
-          🗺️ <span id="hud-map-name">Mapa</span>
-          <span class="sep">|</span>
-          🔴 Strefa: <strong id="hud-zone-pct">100%</strong>
-        </div>
-      </div>
-
-      <div id="event-banner" class="event-banner hidden">
-        <span id="event-icon">🎲</span>
-        <span id="event-text">Losowe wydarzenie!</span>
-      </div>
-
-      <div class="hud-right">
-        <div class="hud-pill">
-          💀 Żywi: <strong id="hud-alive">8/8</strong>
-          <span class="sep">|</span>
-          ⚔️ Zabójstwa: <strong id="hud-kills">0</strong>
-          <span class="sep">|</span>
-          ⭐ Pkt: <strong id="hud-score">0</strong>
-        </div>
-        <button id="btn-mute" class="btn-icon" title="Wycisz/Włącz dźwięk">🔊</button>
-        <button id="btn-game-exit" class="btn-icon danger" title="Opuść mecz">✖</button>
-      </div>
+      <div class="hud-item">Runda: <span id="round-counter">1 / 5</span></div>
+      <div class="hud-item timer-box">Czas: <span id="timer">60</span>s</div>
+      <div class="hud-item scores-mini" id="hud-scores"></div>
     </div>
 
-    <!-- KILLFEED -->
-    <div id="killfeed" class="killfeed"></div>
-
-    <!-- PODPOWIEDŹ INTERAKCJI -->
-    <div id="interact-prompt" class="interact-prompt hidden">Naciśnij [E]</div>
-
-    <!-- DOLNY HUD -->
-    <div class="hud-bottom">
-      <!-- LEWY PANEL: HP, PANCERZ, ZASOBY, WYTRZYMAŁOŚĆ -->
-      <div class="hud-stats-panel">
-        <div class="bars-col">
-          <div class="stat-bar">
-            <div class="bar-label"><span>❤️ Zdrowie</span><span id="hud-hp-text">100/100</span></div>
-            <div class="bar-track"><div id="hud-hp-fill" class="bar-fill hp"></div></div>
-          </div>
-          <div class="stat-bar">
-            <div class="bar-label"><span>🛡️ Pancerz</span><span id="hud-armor-text">0/50</span></div>
-            <div class="bar-track"><div id="hud-armor-fill" class="bar-fill armor"></div></div>
-          </div>
-          <div class="stat-bar">
-            <div class="bar-label"><span>🔧 Stan broni</span><span id="hud-dur-text">100%</span></div>
-            <div class="bar-track"><div id="hud-dur-fill" class="bar-fill dur"></div></div>
-          </div>
-        </div>
-
-        <div class="resources-row">
-          <div class="res-chip scrap" title="Złom">🔩 <span id="res-scrap">0</span></div>
-          <div class="res-chip wood" title="Drewno">🪵 <span id="res-wood">0</span></div>
-          <div class="res-chip parts" title="Części">⚡ <span id="res-parts">0</span></div>
-          <button id="btn-field-repair" class="btn btn-repair-mini" title="Napraw sprzęt w terenie [V] (8🔩 + 4⚡)">🔧 Napraw [V]</button>
-          <button id="btn-field-heal" class="btn btn-heal-mini" title="Apteczka polowa [H] (10🪵 + 5⚡)">🩹 Lecz [H]</button>
-        </div>
-      </div>
-
-      <!-- ŚRODKOWY PASEK: BRONIE / BUDOWANIE / PUŁAPKI -->
-      <div class="hotbar-wrapper">
-        <div id="hotbar" class="hotbar"></div>
-        <div class="hotbar-hints">
-          <span>[1-8] Wybór</span>
-          <span>[LPM] Użyj/Strzel</span>
-          <span>[R] Przeładuj</span>
-          <span>[E] Zbierz/Ukradnij łup</span>
-          <span>[TAB] Tabela</span>
-        </div>
-      </div>
-
-      <!-- PRAWY PANEL: MINIMAPA -->
-      <div class="minimap-box">
-        <canvas id="minimap-canvas" width="156" height="156"></canvas>
-      </div>
+    <!-- Widok lokalizacji (Panorama / Zdjęcie) -->
+    <div id="panorama-container">
+      <img id="location-image" src="" alt="Zgadnij gdzie to jest!">
+      <div class="image-hint">Przyjrzyj się uważnie otoczeniu, znakom i architekturze!</div>
     </div>
 
-    <!-- NAKŁADKA: SKLEP MIĘDZY RUNDAMI -->
-    <div id="overlay-shop" class="modal-overlay hidden">
-      <div class="shop-modal panel">
-        <div class="shop-header">
-          <div>
-            <h2>🛒 Sklep Między Rundami</h2>
-            <p id="shop-subtitle" class="hint-text">Runda 1 zakończona! Napraw sprzęt, kup broń i ulepszenia przed kolejną strefą.</p>
-          </div>
-          <div class="shop-timer-box">
-            <span>Następna runda za:</span>
-            <strong id="shop-timer">20s</strong>
-          </div>
-        </div>
-
-        <div class="shop-resources-bar">
-          <div class="res-chip scrap">🔩 Złom: <strong id="shop-scrap">0</strong></div>
-          <div class="res-chip wood">🪵 Drewno: <strong id="shop-wood">0</strong></div>
-          <div class="res-chip parts">⚡ Części: <strong id="shop-parts">0</strong></div>
-          <button id="btn-shop-repair-all" class="btn btn-secondary">🔧 Napraw cały sprzęt (<span id="shop-repair-cost">0</span>)</button>
-        </div>
-
-        <div class="shop-sections">
-          <div class="shop-col">
-            <h3>🔫 Bronie i Amunicja</h3>
-            <div id="shop-weapons-list" class="shop-items"></div>
-          </div>
-          <div class="shop-col">
-            <h3>⬆️ Ulepszenia Postaci & 🪤 Pułapki</h3>
-            <div id="shop-upgrades-list" class="shop-items"></div>
-          </div>
-        </div>
-
-        <div class="shop-footer">
-          <div id="shop-round-standing" class="hint-text"></div>
-          <button id="btn-shop-ready" class="btn btn-primary btn-lg">✅ Jestem gotowy</button>
-        </div>
-      </div>
+    <!-- Mini-mapa w rogu ekranu -->
+    <div id="map-wrapper">
+      <div id="guess-map"></div>
+      <button id="submit-guess-btn" class="btn primary" disabled>Zaznacz punkt na mapie</button>
     </div>
 
-    <!-- NAKŁADKA: TABELA / SCOREBOARD [TAB] -->
-    <div id="overlay-scoreboard" class="modal-overlay hidden">
-      <div class="panel scoreboard-modal">
-        <h2>📊 Tabela Meczu</h2>
-        <table class="score-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Gracz</th>
-              <th>Zabójstwa</th>
-              <th>Zebrane</th>
-              <th>Status</th>
-              <th>Punkty</th>
-            </tr>
-          </thead>
-          <tbody id="scoreboard-body"></tbody>
-        </table>
-      </div>
-    </div>
-
-    <!-- NAKŁADKA: KONIEC MECZU -->
-    <div id="overlay-gameover" class="modal-overlay hidden">
-      <div class="panel gameover-modal">
-        <div class="trophy-big">🏆</div>
-        <h2 id="gameover-title">Koniec Meczu!</h2>
-        <p id="gameover-winner" class="winner-banner">Zwycięzca: -</p>
-        <div id="gameover-podium" class="podium-list"></div>
-        <div class="gameover-actions">
-          <button id="btn-gameover-leaderboard" class="btn btn-secondary">🏆 Ranking Znajomych</button>
-          <button id="btn-gameover-room" class="btn btn-primary">🔄 Wróć do pokoju</button>
-          <button id="btn-gameover-lobby" class="btn btn-ghost">🏠 Menu główne</button>
-        </div>
+    <!-- Ekran podsumowania rundy -->
+    <div id="round-result-modal" class="modal hidden">
+      <div class="modal-content">
+        <h2 id="result-title">Wyniki Rundy 1</h2>
+        <div id="result-map"></div>
+        <div id="round-standings"></div>
+        <button id="next-round-btn" class="btn primary hidden">Następna runda</button>
+        <p id="next-round-wait" class="hidden">Czekanie na hosta...</p>
       </div>
     </div>
   </div>
 
-  <!-- MODAL: RANKING ZNAJOMYCH -->
-  <div id="modal-leaderboard" class="modal-overlay hidden">
-    <div class="panel leaderboard-modal">
-      <div class="modal-head">
-        <h2>🏆 Ranking Znajomych</h2>
-        <button id="btn-close-leaderboard" class="btn-icon">✖</button>
-      </div>
-
-      <div class="friend-add-bar">
-        <input id="input-friend-nick" type="text" maxlength="16" placeholder="Dodaj nick znajomego do obserwowanych..." />
-        <button id="btn-add-friend" class="btn btn-secondary">➕ Dodaj znajomego</button>
-      </div>
-
-      <div class="room-tabs">
-        <button id="lb-tab-friends" class="tab-btn active">👥 Znajomi</button>
-        <button id="lb-tab-global" class="tab-btn">🌍 Wszyscy gracze</button>
-      </div>
-
-      <div class="lb-table-wrap">
-        <table class="score-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Nick</th>
-              <th>Wygrane</th>
-              <th>Zabójstwa</th>
-              <th>Mecze</th>
-              <th>Punkty</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody id="leaderboard-body"></tbody>
-        </table>
-      </div>
+  <!-- EKRAN KOŃCOWY -->
+  <div id="gameover-screen" class="screen">
+    <div class="card">
+      <h1>🏆 Koniec Gry!</h1>
+      <div id="final-leaderboard"></div>
+      <button onclick="location.reload()" class="btn primary">Zagraj ponownie</button>
     </div>
   </div>
 
-  <!-- MODAL: STEROWANIE I ZASADY -->
-  <div id="modal-help" class="modal-overlay hidden">
-    <div class="panel help-modal">
-      <div class="modal-head">
-        <h2>❓ Zasady i Sterowanie</h2>
-        <button id="btn-close-help" class="btn-icon">✖</button>
-      </div>
-      <div class="help-grid">
-        <div>
-          <h3>🎮 Sterowanie</h3>
-          <ul>
-            <li><strong>W A S D / Strzałki</strong> — ruch postaci</li>
-            <li><strong>Mysz + LPM</strong> — celowanie, strzał, atak wręcz lub budowanie</li>
-            <li><strong>1 – 8 / Kółko myszy</strong> — wybór broni, konstrukcji i pułapki</li>
-            <li><strong>R</strong> — przeładowanie broni</li>
-            <li><strong>E</strong> — zbierz łup z pokonanego wroga / szybsze zbieranie</li>
-            <li><strong>V</strong> — szybka naprawa sprzętu w terenie (kosztuje 🔩 + ⚡)</li>
-            <li><strong>H</strong> — użyj apteczki polowej (10🪵 + 5⚡)</li>
-            <li><strong>TAB</strong> — podgląd tabeli wyników</li>
-          </ul>
-        </div>
-        <div>
-          <h3>⚙️ Mechaniki gry</h3>
-          <ul>
-            <li><strong>Surowce:</strong> Zbieraj 🔩 Złom, 🪵 Drewno i ⚡ Części z obiektów na mapie.</li>
-            <li><strong>Konstrukcje:</strong> Buduj drewniane barykady, stalowe ściany, wieżyczki i warsztaty naprawcze.</li>
-            <li><strong>Pułapki:</strong> Stawiaj sidła, miny złomowe i pułapki EMP (niewidoczne dla wrogów z daleka!).</li>
-            <li><strong>Kradzież łupu:</strong> Po zabiciu gracza wypada skrzynia — podejdź lub wciśnij <strong>E</strong>, by ukraść jego zapasy i broń!</li>
-            <li><strong>Wytrzymałość:</strong> Broń i pancerz zużywają się w walce — naprawiaj je na bieżąco [V] lub w sklepie!</li>
-            <li><strong>Kurcząca się strefa:</strong> W każdej kolejnej rundzie bezpieczny obszar jest mniejszy i dodatkowo się zamyka.</li>
-          </ul>
-        </div>
-      </div>
-    </div>
-  </div>
-
+  <!-- Firebase SDK (v9 compat dla czystego JS bez bundlera) -->
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+  <!-- Leaflet JS -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <!-- Skrypt gry -->
   <script src="game.js"></script>
 </body>
 </html>
