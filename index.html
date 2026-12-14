@@ -3,11 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>OpenGuessr Multiplayer 360°</title>
-  <!-- Leaflet CSS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <!-- Pannellum CSS (Panorama 360°) -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pannellum@2.5.7/build/pannellum.css" />
+  <title>Arena Dash — Gra Multiplayer do 4 Graczy</title>
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -15,19 +11,19 @@
   <!-- EKRAN MENU / LOBBY -->
   <div id="lobby-screen" class="screen active">
     <div class="card">
-      <h1>🌍 OpenGuessr <span>360° DUEL</span></h1>
-      <p class="subtitle">Rozglądaj się 360° i rywalizuj ze znajomym w czasie rzeczywistym</p>
+      <h1>⚡ ARENA DASH <span>DO 4P</span></h1>
+      <p class="subtitle">Dynamiczna walka o kule energii, dash i punkty w czasie rzeczywistym</p>
 
       <div class="input-group">
         <label for="player-name">Twój nick:</label>
-        <input type="text" id="player-name" placeholder="Wpisz swój nick..." maxlength="15">
+        <input type="text" id="player-name" placeholder="Wpisz swój nick..." maxlength="14">
       </div>
 
       <div class="actions">
-        <button id="create-room-btn" class="btn primary">Stwórz nowy pokój</button>
+        <button id="create-room-btn" class="btn primary">Stwórz pokój (do 4 graczy)</button>
         <div class="divider">LUB</div>
         <div class="join-group">
-          <input type="text" id="room-code-input" placeholder="KOD POKOJU" maxlength="4">
+          <input type="text" id="room-code-input" placeholder="KOD" maxlength="4">
           <button id="join-room-btn" class="btn secondary">Dołącz</button>
         </div>
       </div>
@@ -38,68 +34,38 @@
           Kod pokoju: <strong id="display-room-code">----</strong>
         </div>
         <ul id="players-list"></ul>
-        <button id="start-game-btn" class="btn success hidden">Rozpocznij grę!</button>
-        <p id="waiting-msg">Oczekiwanie na drugiego gracza...</p>
+        <button id="start-game-btn" class="btn success hidden">Start meczu!</button>
+        <p id="waiting-msg">Poczekaj na przynajmniej 2 graczy (maks. 4)...</p>
+      </div>
+
+      <div class="controls-info">
+        <strong>Sterowanie:</strong> WASD / Strzałki — ruch &nbsp;|&nbsp; <strong>SPACJA / SHIFT</strong> — Dash &amp; impuls
       </div>
     </div>
   </div>
 
   <!-- EKRAN GRY -->
   <div id="game-screen" class="screen">
-    <!-- Górny pasek HUD -->
     <div class="hud-top">
-      <div class="hud-item">Runda: <span id="round-counter">1 / 5</span></div>
-      <div class="hud-item timer-box">Czas: <span id="timer">75</span>s</div>
-      <div class="hud-item scores-mini" id="hud-scores"></div>
+      <div class="hud-item">Czas: <span id="timer">60</span>s</div>
+      <div class="hud-item">Dash: <span id="dash-status">GOTOWY</span></div>
+      <div class="hud-item" id="hud-scoreboard"></div>
     </div>
 
-    <!-- Widok panoramy 360° lub zdjęcia zapasowego -->
-    <div id="panorama-container">
-      <div id="pano-viewer" class="pano-layer"></div>
-      <img id="location-image" class="pano-layer hidden" src="" alt="Zgadnij gdzie to jest!">
-
-      <div class="bottom-left-bar">
-        <button id="hint-btn" class="btn hint-btn">💡 Podpowiedź (-500 pkt)</button>
-        <div id="hint-box" class="hint-box hidden"></div>
-        <div class="image-hint">Przeciągaj myszką, aby rozejrzeć się 360°, a scroll aby przybliżyć.</div>
-      </div>
-    </div>
-
-    <!-- Mini-mapa w rogu ekranu -->
-    <div id="map-wrapper">
-      <div id="guess-map"></div>
-      <button id="submit-guess-btn" class="btn primary" disabled>Zaznacz punkt na mapie</button>
-    </div>
-
-    <!-- Ekran podsumowania rundy -->
-    <div id="round-result-modal" class="modal hidden">
-      <div class="modal-content">
-        <h2 id="result-title">Wyniki Rundy 1</h2>
-        <div id="result-map"></div>
-        <div id="round-standings"></div>
-        <button id="next-round-btn" class="btn primary hidden">Następna runda</button>
-        <p id="next-round-wait" class="hidden">Czekanie na hosta...</p>
-      </div>
-    </div>
+    <canvas id="arena-canvas" width="1000" height="620"></canvas>
   </div>
 
   <!-- EKRAN KOŃCOWY -->
   <div id="gameover-screen" class="screen">
     <div class="card">
-      <h1>🏆 Koniec Gry!</h1>
+      <h1>🏆 Koniec Meczu!</h1>
       <div id="final-leaderboard"></div>
       <button onclick="location.reload()" class="btn primary">Zagraj ponownie</button>
     </div>
   </div>
 
-  <!-- Firebase SDK -->
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
-  <!-- Leaflet JS -->
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-  <!-- Pannellum JS -->
-  <script src="https://cdn.jsdelivr.net/npm/pannellum@2.5.7/build/pannellum.js"></script>
-  <!-- Skrypt gry -->
   <script src="game.js"></script>
 </body>
 </html>
